@@ -544,7 +544,7 @@ function Sniffer(ua) {
         if (index == -1) return;
 
         substring = ua.substring(index+searchString.length);
-        regexpResult = /^(\d+(\.|_)){0,2}\d+/.exec(substring);
+        var regexpResult = /^(\d+(\.|_)){0,2}\d+/.exec(substring);
 
         if (!regexpResult) return;
 

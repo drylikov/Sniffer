@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [drylikov]
+  pull_request:
+    branches: [drylikov]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check JS syntax
+        run: |
+          node --check Gruntfile.js
+          node --check src/sniffer.js
+          node --check src/run.js
+          node --check src/classes.js
+          node --check dist/sniffer.js
+          node --check dist/sniffer.pure.js
+          node --check dist/min/sniffer.min.js
+          node --check dist/min/sniffer.pure.min.js
+          node --check test/test.js
+
+      - name: Run unit tests against src/sniffer.js
+        run: |
+          node - << 'EOF'
+          const fs = require('fs');
+          const vm = require('vm');
+          const assert = require('assert');
+
+          const snifferCode = fs.readFileSync('src/sniffer.js', 'utf8');
+          const testCode = fs.readFileSync('test/test.js', 'utf8');
+
+          let passed = 0;
+          let failed = 0;
+          const failures = [];
+          const suite = [];
+
+          const sandbox = {
+            console,
+            __assert: assert,
+            describe(name, fn) { suite.push(name); fn(); suite.pop(); },
+            it(name, fn) {
+              try { fn(); passed++; }
+              catch (e) { failed++; failures.push(`${suite.join(' > ')} > ${name}: ${e.message}`); }
+            }
+          };
+
+          vm.createContext(sandbox);
+          vm.runInContext(`
+            function createChain(actual) {
+              var neg = false;
+              var api = {
+                get be() { return api; },
+                get to() { return api; },
+                get not() { neg = !neg; return api; },
+                equal: function(expected) {
+                  if (neg) __assert.notStrictEqual(actual, expected);
+                  else __assert.strictEqual(actual, expected);
+                },
+                get true() {
+                  if (neg) __assert.strictEqual(!!actual, false);
+                  else __assert.strictEqual(actual, true);
+                },
+                get false() {
+                  if (neg) __assert.strictEqual(!!actual, true);
+                  else __assert.strictEqual(actual, false);
+                },
+                get ok() {
+                  if (neg) __assert.ok(!actual);
+                  else __assert.ok(actual);
+                }
+              };
+              return api;
+            }
+            var chai = {
+              expect: function(val) { return createChain(val); },
+              should: function() {
+                Object.defineProperty(Object.prototype, 'should', {
+                  get: function() { return createChain(this.valueOf()); },
+                  configurable: true
+                });
+              }
+            };
+          `, sandbox);
+          vm.runInContext(snifferCode, sandbox);
+          vm.runInContext(testCode, sandbox);
+
+          console.log(`Passed: ${passed}, Failed: ${failed}`);
+          if (failures.length) {
+            console.error(failures.join('\n'));
+            process.exit(1);
+          }
+          EOF

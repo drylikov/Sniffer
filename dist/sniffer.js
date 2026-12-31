@@ -1,11 +1,3 @@
-/*!
- * Sniffer is a clientside browser/engine/os/device detection tool
- * v. 2.0.0 | https://github.com/wilddeer/Sniffer
- * Copyright Oleg Korsunsky | http://wd.dizaina.net/
- *
- * MIT License
- */
-
 (function() {
     function Sniffer(ua) {
         var sniff = {
